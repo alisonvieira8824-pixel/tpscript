@@ -216,13 +216,14 @@ local function getCarpet() local bp=plr:FindFirstChild("Backpack") return bp and
 local function equipCarpet() local c=getCarpet() local h=getHum() if c and h then h:EquipTool(c) task.wait(0.15) end end
 local speedConn = nil
 local IsStealing = false
+local _stealingCFrame = false  
 local speedAntiConn = nil
 local speedAntiValue = 28
 local speedAntiOn = false
 local function applySpeedAnti()
 	if speedAntiConn then speedAntiConn:Disconnect() speedAntiConn=nil end
 	speedAntiConn=RunService.RenderStepped:Connect(function()
-		if not speedAntiOn then return end
+		if not speedAntiOn or _stealingCFrame then return end
 		local c=plr.Character if not c then return end
 		local hrp=c:FindFirstChild("HumanoidRootPart")
 		local h=c:FindFirstChildOfClass("Humanoid")
@@ -473,37 +474,7 @@ mkToggle("Auto TP on Open",UDim2.new(0,8,0,0),"autoTPOpen",function(enabled)
 		_autoTPThread = nil
 	end
 end)
-do
-	local _AKPlayers = game:GetService("Players")
-	local _AKplr = _AKPlayers.LocalPlayer
-	local _AKPlayerGui = _AKplr:WaitForChild("PlayerGui")
-	local _akEnabled = false
-	local _akConns = {}
-	local _akKeyword = "you stole"
-	local _akMsg = "You stole brainrot!"
-	local function _akHasKw(t) if typeof(t)~="string" then return false end return string.find(string.lower(t),_akKeyword)~=nil end
-	local function _akKick() pcall(function() _AKplr:Kick(_akMsg) end) end
-	local function _akWatch(gui)
-		if not _akEnabled then return end
-		for _,obj in ipairs(gui:GetDescendants()) do
-			if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
-				if _akHasKw(obj.Text) and _akEnabled then _akKick() return end
-				table.insert(_akConns, obj:GetPropertyChangedSignal("Text"):Connect(function()
-					if _akEnabled and _akHasKw(obj.Text) then _akKick() end
-				end))
-			end
-		end
-		table.insert(_akConns, gui.DescendantAdded:Connect(function(d)
-			if not _akEnabled then return end
-			if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
-				if _akHasKw(d.Text) then _akKick() end
-				table.insert(_akConns, d:GetPropertyChangedSignal("Text"):Connect(function()
-					if _akEnabled and _akHasKw(d.Text) then _akKick() end
-				end))
-			end
-		end))
-	end
-end
+
 local sideMenu=Instance.new("Frame")
 sideMenu.Name="SideMenu"
 sideMenu.Size=UDim2.new(0,185,0,280)
@@ -1331,6 +1302,7 @@ local function sendProtCmd(targetPlayer, cmd)
 	end)
 end
 local _protCmdList = {"balloon","rocket","jail"}
+local _protAutoKick = Save.protAutoKick or false
 local function protOnSteal()
 	local now = tick()
 	local hrp = getRoot()
@@ -1362,10 +1334,8 @@ local function protOnSteal()
 	task.spawn(function()
 		for _, cmd in ipairs(_protCmdList) do
 			sendProtCmd(closestPlayer, cmd)
-			task.wait(0.1)
 		end
 		if _protAutoKick then
-			task.wait(0.2)
 			pcall(function() plr:Kick("Protected") end)
 		end
 	end)
@@ -1392,7 +1362,6 @@ local function protStopMonitor()
 	for _, c in ipairs(_protectorScanConns) do pcall(function() c:Disconnect() end) end
 	_protectorScanConns = {}
 end
-local _protAutoKick = Save.protAutoKick or false
 _protectorActive = Save.protectorOn or false
 protMkToggle("Base Protector",
 	function() return _protectorActive end,
@@ -1729,13 +1698,8 @@ local function scanPlot(plot)
 end
 local function initScanner()
 	task.wait(2)
-	local plots=workspace:FindFirstChild("Plots")
-	if not plots then
-		return
-	end
-	if #plots:GetChildren() == 0 then
-		return
-	end
+	local plots=workspace:WaitForChild("Plots",10)
+	if not plots then return end
 	for _,p in ipairs(plots:GetChildren()) do scanPlot(p) end
 	plots.ChildAdded:Connect(scanPlot)
 	task.spawn(function()
@@ -1790,6 +1754,7 @@ local function steal(seq)
 					done=true
 					local r=getRoot()
 					if r then
+						_stealingCFrame=true
 						equipCarpet()
 						r.CFrame=seq[1]
 						task.wait(0.1)
@@ -1799,6 +1764,7 @@ local function steal(seq)
 						task.wait(0.05)
 						local d1=(r.Position-pos1).Magnitude local d2=(r.Position-pos2).Magnitude
 						r.CFrame=CFrame.new(d1<d2 and pos1 or pos2)
+						_stealingCFrame=false
 					end
 				end
 				task.wait(0.02)
@@ -1812,6 +1778,7 @@ local function steal(seq)
 			task.wait(0.2)
 			_G._tpDoneEvent:Fire()
 		end)
+		_stealingCFrame=false
 		IsStealing=false StealProgress=0
 	end)
 end
@@ -1822,6 +1789,7 @@ local function stealInstant(seq)
 		pcall(function()
 			local r=getRoot()
 			if r then
+				_stealingCFrame=true
 				equipCarpet()
 				r.CFrame=seq[1]
 				task.wait(0.1)
@@ -1831,6 +1799,7 @@ local function stealInstant(seq)
 				task.wait(0.05)
 				local d1=(r.Position-pos1).Magnitude local d2=(r.Position-pos2).Magnitude
 				r.CFrame=CFrame.new(d1<d2 and pos1 or pos2)
+				_stealingCFrame=false
 			end
 			StealProgress=1
 			local a=nearestAnimal()
@@ -1841,6 +1810,7 @@ local function stealInstant(seq)
 			task.wait(0.2)
 			_G._tpDoneEvent:Fire()
 		end)
+		_stealingCFrame=false
 		IsStealing=false StealProgress=0
 	end)
 end
@@ -1911,22 +1881,13 @@ fill.BackgroundColor3=C_PURPLE
 fill.Size=UDim2.new(0,0,1,0)
 fill.Parent=bar
 Instance.new("UICorner",fill).CornerRadius=UDim.new(1,0)
-local _barTween = nil
-local function barFill()
-	if _barTween then _barTween:Cancel() end
-	fill.Size = UDim2.new(0,0,1,0)
-	_barTween = TweenService:Create(fill, TweenInfo.new(0.9, Enum.EasingStyle.Linear), {Size=UDim2.new(1,0,1,0)})
-	_barTween:Play()
-end
-local function barReset()
-	if _barTween then _barTween:Cancel() end
-	_barTween = TweenService:Create(fill, TweenInfo.new(0.15, Enum.EasingStyle.Quad), {Size=UDim2.new(0,0,1,0)})
-	_barTween:Play()
-end
-_G._barFill  = barFill
-_G._barReset = barReset
+
+RunService.Heartbeat:Connect(function()
+	fill.Size=UDim2.new(StealProgress,0,1,0)
+end)
 task.spawn(initScanner)
 task.spawn(function() task.wait(0.1)
+	local Players = game:GetService("Players")
 	local function mkESPToggle(txt,ypos,saveKey,cb)
 		local cont=Instance.new("Frame")
 		cont.Size=UDim2.new(1,0,0,42)
@@ -2021,7 +1982,7 @@ task.spawn(function() task.wait(0.1)
 			playerESPConns={}
 			for _,hl in pairs(playerHL) do pcall(function() if hl and hl.Parent then hl:Destroy() end end) end
 			playerHL={}
-			for _,p in ipairs(Players:GetPlayers()) do
+			for _,p in ipairs(game:GetService("Players"):GetPlayers()) do
 				if p.Character then
 					local bb=p.Character:FindFirstChild("ESPPlayerName")
 					if bb then bb:Destroy() end
@@ -2033,9 +1994,11 @@ task.spawn(function() task.wait(0.1)
 		end
 	end)
 	local brainrotESPConn=nil
+	local brainrotESPActive=false
 	local brainrotHL={}
 	mkESPToggle("Brainrot ESP",44,"espBrainrot",function(enabled)
 		if enabled then
+			brainrotESPActive=true
 			local function scanBrainrots()
 				local plots=workspace:FindFirstChild("Plots")
 				if not plots or not plots:GetChildren() then return end
@@ -2068,11 +2031,12 @@ task.spawn(function() task.wait(0.1)
 			end
 			brainrotESPConn=task.spawn(function()
 				while task.wait(2) do
-					if not brainrotESPConn then break end
+					if not brainrotESPActive then break end
 					pcall(scanBrainrots)
 				end
 			end)
 		else
+			brainrotESPActive=false
 			brainrotESPConn=nil
 			for br,hl in pairs(brainrotHL) do
 				pcall(function()
@@ -2346,7 +2310,6 @@ task.spawn(function() task.wait(0.1)
 		
 		for _, cmd in ipairs(_comandos) do
 			_fireAdmin("f888ee6e-c86d-46e1-93d7-0639d6635d42", target, cmd)
-			task.wait(0.1)
 		end
 	end
 
